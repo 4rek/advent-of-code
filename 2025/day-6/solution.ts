@@ -1,123 +1,81 @@
-export function partOne(data: string[]): number {
-	let result = 0;
+const sum = (nums: number[]) => nums.reduce((a, b) => a + b, 0);
+const product = (nums: number[]) => nums.reduce((a, b) => a * b, 1);
 
-	const lines = data.length;
-	const operators = data[data.length - 1]
-		.trim()
-		.split(" ")
-		.filter((n) => n.trim());
-	const values = new Map<string, number[]>();
-
-	for (let i = 0; i < lines - 1; i++) {
-		const line = data[i]
-			.trim()
-			.split(" ")
-			.filter((n) => n.trim())
-			.map(Number);
-		for (let idx in line) {
-			const nums = values.get(idx) ?? [];
-			values.set(idx, nums.concat([line[idx]]));
-		}
-	}
-
-	for (let j = 0; j < values.size; j++) {
-		const numbers = values.get(j.toString()) ?? [];
-
-		if (operators[j] === "+") {
-			result += numbers.reduce((acc, n) => acc + n, 0);
-		}
-		if (operators[j] === "*") {
-			result += numbers.reduce((acc, n) => acc * n, 1);
-		}
-	}
-
-	return result;
+function parseOperators(line: string): string[] {
+  return line.trim().split(/\s+/);
 }
 
-function getPaddedLine(line: string, separators: number[]) {
-	const result: string[] = [];
+function applyOperations(columns: number[][], operators: string[]): number {
+  return columns.reduce((result, nums, i) => {
+    const op = operators[i];
+    if (op === "+") return result + sum(nums);
+    if (op === "*") return result + product(nums);
+    return result;
+  }, 0);
+}
 
-	let i = 0;
-	for (let s of separators) {
-		result.push(line.slice(i, s));
-		i = s + 1;
-	}
+export function partOne(data: string[]): number {
+  const operators = parseOperators(data.at(-1)!);
+  
+  const columns: number[][] = [];
+  for (const line of data.slice(0, -1)) {
+    const nums = line.trim().split(/\s+/).map(Number);
+    nums.forEach((n, i) => {
+      columns[i] ??= [];
+      columns[i].push(n);
+    });
+  }
 
-	return result.map((r) => r.replace(/ /g, "0"));
+  return applyOperations(columns, operators);
+}
+
+function findColumnSeparators(data: string[]): number[] {
+  const separators: number[] = [];
+  for (let i = 0; i < data[0].length; i++) {
+    if (data.slice(0, 4).every(line => line[i] === " ")) {
+      separators.push(i);
+    }
+  }
+  return separators;
+}
+
+function splitByPositions(line: string, separators: number[]): string[] {
+  const positions = [0, ...separators.map(s => s + 1)];
+  const ends = [...separators, line.length];
+  
+  return positions.map((start, i) => 
+    line.slice(start, ends[i]).replace(/ /g, "0")
+  );
+}
+
+function transposeDigits(strings: string[]): number[] {
+  const maxLen = Math.max(...strings.map(s => s.length));
+  const result: number[] = [];
+  
+  for (let col = 0; col < maxLen; col++) {
+    const digits = strings
+      .map(s => s[col] ?? "0")
+      .filter(d => d !== "0")
+      .join("");
+    result.push(Number(digits) || 0);
+  }
+  
+  return result;
 }
 
 export function partTwo(data: string[]): number {
-	let result = 0;
+  const operators = parseOperators(data.at(-1)!);
+  const separators = findColumnSeparators(data);
 
-	const lines = data.length;
-	const operators = data[data.length - 1]
-		.trim()
-		.split(" ")
-		.filter((n) => n.trim());
+  const columns: string[][] = [];
+  for (const line of data.slice(0, -1)) {
+    const parts = splitByPositions(line, separators);
+    parts.forEach((part, i) => {
+      columns[i] ??= [];
+      columns[i].push(part);
+    });
+  }
 
-	const values = new Map<string, string[]>();
-
-	const separators: number[] = [];
-
-	for (let a = 0; a < data[0].length; a++) {
-		if (
-			data[0][a] === " " &&
-			data[1][a] === " " &&
-			data[2][a] === " " &&
-			data[3][a] === " "
-		) {
-			separators.push(a);
-		}
-	}
-
-	separators.push(Infinity);
-
-	for (let i = 0; i < lines - 1; i++) {
-		const paddedLine = getPaddedLine(data[i], separators);
-
-		for (let idx in paddedLine) {
-			const v = values.get(idx.toString()) ?? [];
-			values.set(idx.toString(), v.concat([paddedLine[idx]]));
-		}
-	}
-
-	const newValues = new Map<string, number[]>();
-
-	for (let j = 0; j < values.size; j++) {
-		const numbers = values.get(j.toString()) ?? [];
-		const newNumbersMap = new Map<string, string[]>();
-
-		for (let number of numbers) {
-			const digits = number.split("");
-			for (let k = 0; k < digits.length; k++) {
-				const v = newNumbersMap.get(k.toString()) ?? [];
-				newNumbersMap.set(k.toString(), v.concat(digits[k]));
-			}
-		}
-
-		const newNumbers: number[] = [];
-
-		for (let l = 0; l < newNumbersMap.size; l++) {
-			const n = newNumbersMap
-				.get(l.toString())
-				?.filter((n) => n !== "0")
-				.join("");
-			newNumbers.push(Number(n));
-		}
-
-		newValues.set(j.toString(), newNumbers);
-	}
-
-	for (let j = 0; j < newValues.size; j++) {
-		const numbers = newValues.get(j.toString()) ?? [];
-
-		if (operators[j] === "+") {
-			result += numbers.reduce((acc, n) => acc + n, 0);
-		}
-		if (operators[j] === "*") {
-			result += numbers.reduce((acc, n) => acc * n, 1);
-		}
-	}
-
-	return result;
+  const numericColumns = columns.map(transposeDigits);
+  return applyOperations(numericColumns, operators);
 }
