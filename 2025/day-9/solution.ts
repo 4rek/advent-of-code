@@ -2,7 +2,7 @@ type Point = [number, number];
 type Bounds = { min: number; max: number };
 
 function parsePoints(data: string[]): Point[] {
-	return data.map(line => {
+	return data.map((line) => {
 		const [x, y] = line.split(",").map(Number);
 		return [x, y];
 	});
@@ -11,7 +11,7 @@ function parsePoints(data: string[]): Point[] {
 export function partOne(data: string[]): number {
 	const points = parsePoints(data);
 	const n = points.length;
-	
+
 	let max = 0;
 
 	for (let i = 0; i < n; i++) {
@@ -73,9 +73,15 @@ export function partTwo(data: string[]): number {
 	// Build sparse table for O(1) range queries
 	const numRows = sortedRows.length;
 	const logN = Math.ceil(Math.log2(numRows + 1));
-	
-	const sparseMinRight: number[][] = Array.from({ length: logN }, () => new Array(numRows));
-	const sparseMaxLeft: number[][] = Array.from({ length: logN }, () => new Array(numRows));
+
+	const sparseMinRight: number[][] = Array.from(
+		{ length: logN },
+		() => new Array(numRows),
+	);
+	const sparseMaxLeft: number[][] = Array.from(
+		{ length: logN },
+		() => new Array(numRows),
+	);
 
 	for (let i = 0; i < numRows; i++) {
 		const bounds = rowBounds.get(sortedRows[i])!;
@@ -87,26 +93,43 @@ export function partTwo(data: string[]): number {
 		const span = 1 << k;
 		const halfSpan = 1 << (k - 1);
 		for (let i = 0; i + span <= numRows; i++) {
-			sparseMinRight[k][i] = Math.min(sparseMinRight[k - 1][i], sparseMinRight[k - 1][i + halfSpan]);
-			sparseMaxLeft[k][i] = Math.max(sparseMaxLeft[k - 1][i], sparseMaxLeft[k - 1][i + halfSpan]);
+			sparseMinRight[k][i] = Math.min(
+				sparseMinRight[k - 1][i],
+				sparseMinRight[k - 1][i + halfSpan],
+			);
+			sparseMaxLeft[k][i] = Math.max(
+				sparseMaxLeft[k - 1][i],
+				sparseMaxLeft[k - 1][i + halfSpan],
+			);
 		}
 	}
 
-	const isRectangleValid = (minX: number, maxX: number, minY: number, maxY: number): boolean => {
+	const isRectangleValid = (
+		minX: number,
+		maxX: number,
+		minY: number,
+		maxY: number,
+	): boolean => {
 		const i1 = rowIndex.get(minY);
 		const i2 = rowIndex.get(maxY);
 		if (i1 === undefined || i2 === undefined) return false;
-		
+
 		// Verify all rows in range exist (no gaps)
 		if (i2 - i1 !== maxY - minY) return false;
-		
+
 		const len = i2 - i1 + 1;
 		const k = Math.floor(Math.log2(len));
 		const span = 1 << k;
-		
-		const minRight = Math.min(sparseMinRight[k][i1], sparseMinRight[k][i2 - span + 1]);
-		const maxLeft = Math.max(sparseMaxLeft[k][i1], sparseMaxLeft[k][i2 - span + 1]);
-		
+
+		const minRight = Math.min(
+			sparseMinRight[k][i1],
+			sparseMinRight[k][i2 - span + 1],
+		);
+		const maxLeft = Math.max(
+			sparseMaxLeft[k][i1],
+			sparseMaxLeft[k][i2 - span + 1],
+		);
+
 		return minX >= maxLeft && maxX <= minRight;
 	};
 

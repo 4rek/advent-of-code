@@ -3,7 +3,7 @@ import { partOne, partTwo } from "./solution";
 
 import { readFile } from "fs/promises";
 
-describe.skip("Template", () => {
+describe.skip("Day N - Name", () => {
 	test("Part one - test data", async () => {
 		const input: string = await readFile(__dirname + "/test-input.txt", "utf8");
 		const data = input.split("\n");
