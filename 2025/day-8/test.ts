@@ -29,6 +29,6 @@ describe("Day 8", () => {
 		const input: string = await readFile(__dirname + "/input.txt", "utf8");
 		const data = input.split("\n");
 
-		expect(partTwo(data)).toBe(2);
+		expect(partTwo(data)).toBe(44543856);
 	});
 });
