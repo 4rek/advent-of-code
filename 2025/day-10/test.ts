@@ -22,13 +22,13 @@ describe("Day 10 - Factory", () => {
 		const input: string = await readFile(__dirname + "/test-input.txt", "utf8");
 		const data = input.split("\n");
 
-		expect(partTwo(data)).toBe(2);
+		expect(partTwo(data)).toBe(33);
 	});
 
 	test("Part two - main data", async () => {
 		const input: string = await readFile(__dirname + "/input.txt", "utf8");
 		const data = input.split("\n");
 
-		expect(partTwo(data)).toBe(2);
+		expect(partTwo(data)).toBe(19810);
 	});
 });
