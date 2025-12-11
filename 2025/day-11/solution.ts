@@ -1,91 +1,83 @@
+type Directions = Map<string, string[]>;
+
+interface TraverseOptions {
+	requiredNodes?: string[];
+	memo?: Map<string, number>;
+}
+
+function parseDirections(data: string[]): Directions {
+	return new Map(
+		data.map((line) => {
+			const [head, ...elements] = line.split(/\s+/).filter(Boolean);
+			return [head.replace(":", ""), elements];
+		}),
+	);
+}
+
 function traverse(
 	element: string,
-	directions: Map<string, string[]>,
+	directions: Directions,
 	visited = new Set<string>(),
+	options: TraverseOptions = {},
 ): number {
-	if (element === "out") return 1;
-	if (visited.has(element)) return 0; // prevent cycles
+	const { requiredNodes, memo } = options;
 
 	visited.add(element);
-	const result =
-		directions
-			.get(element)
-			?.reduce(
-				(sum, i) => sum + traverse(i, directions, new Set(visited)),
-				0,
-			) ?? 0;
-	return result;
-}
-function traverse2(
-	element: string,
-	directions: Map<string, string[]>,
-	requiredNodes: string[] = ["dac", "fft"],
-	visited: Set<string> = new Set(),
-	memo: Map<string, number> = new Map(),
-): number {
-	visited.add(element);
 
-	// Create a cache key based on current element + which required nodes we've seen
-	const requiredState = requiredNodes
-		.map((n) => (visited.has(n) ? "1" : "0"))
-		.join("");
-	const cacheKey = `${element}:${requiredState}`;
+	// Memoization (only when requiredNodes specified)
+	const cacheKey = requiredNodes
+		? `${element}:${requiredNodes.map((n) => (visited.has(n) ? 1 : 0)).join("")}`
+		: null;
 
-	if (memo.has(cacheKey)) {
+	if (cacheKey && memo?.has(cacheKey)) {
 		return memo.get(cacheKey)!;
 	}
 
 	let result: number;
 
 	if (element === "out") {
-		result = requiredNodes.every((n) => visited.has(n)) ? 1 : 0;
+		result =
+			!requiredNodes || requiredNodes.every((n) => visited.has(n)) ? 1 : 0;
 	} else {
 		result =
-			directions.get(element)?.reduce((sum, i) => {
-				if (visited.has(i)) return sum; // prevent cycles
-				return (
-					sum + traverse2(i, directions, requiredNodes, new Set(visited), memo)
-				);
+			directions.get(element)?.reduce((sum, next) => {
+				if (visited.has(next)) return sum;
+				return sum + traverse(next, directions, new Set(visited), options);
 			}, 0) ?? 0;
 	}
 
-	memo.set(cacheKey, result);
+	if (cacheKey && memo) {
+		memo.set(cacheKey, result);
+	}
+
 	return result;
 }
+
+function countPaths(
+	directions: Directions,
+	start: string,
+	options: TraverseOptions = {},
+): number {
+	return (
+		directions
+			.get(start)
+			?.reduce(
+				(sum, element) =>
+					sum + traverse(element, directions, new Set(), options),
+				0,
+			) ?? 0
+	);
+}
+
 export function partOne(data: string[]): number {
-	const directions = new Map<string, string[]>();
-	let paths = 0;
-
-	for (let i = 0; i < data.length; i++) {
-		const [head, ...elements] = data[i].split(" ");
-		directions.set(head.replace(":", ""), elements);
-	}
-
-	const start = directions.get("you") ?? [];
-
-	for (let element of start) {
-		paths += traverse(element, directions);
-	}
-	return paths;
+	const directions = parseDirections(data);
+	return countPaths(directions, "you");
 }
 
 export function partTwo(data: string[]): number {
-	const directions = new Map<string, string[]>();
-
-	for (let i = 0; i < data.length; i++) {
-		const [head, ...elements] = data[i].split(" ");
-		directions.set(head.replace(":", ""), elements);
-	}
-
-	console.log({ directions });
-
-	const start = directions.get("svr") ?? [];
-
-	const memo = new Map<string, number>();
-	let paths = 0;
-
-	for (let element of start) {
-		paths += traverse2(element, directions, ["dac", "fft"], new Set(), memo);
-	}
-	return paths;
+	const directions = parseDirections(data);
+	return countPaths(directions, "svr", {
+		requiredNodes: ["dac", "fft"],
+		memo: new Map(),
+	});
 }
