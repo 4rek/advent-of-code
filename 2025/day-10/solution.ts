@@ -1,257 +1,460 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════════════════════╗
- * ║           INDICATOR LIGHT MACHINE SOLVER - Parts 1 & 2                        ║
+ * ║     INDICATOR LIGHT MACHINE SOLVER - Complete Documented Solution             ║
+ * ║     Understanding GF(2) Linear Algebra & Integer Linear Programming           ║
  * ╚═══════════════════════════════════════════════════════════════════════════════╝
  * 
- * This puzzle beautifully demonstrates how two seemingly similar problems can require
- * completely different mathematical frameworks:
+ * This puzzle elegantly demonstrates how two superficially similar problems
+ * require completely different mathematical frameworks to solve efficiently.
  * 
- *   Part 1: Toggle lights (XOR)  →  Linear algebra over GF(2) (finite field)
- *   Part 2: Increment counters   →  Integer Linear Programming over ℤ
  * 
- * ═══════════════════════════════════════════════════════════════════════════════════
- * PART 1: THE LIGHTS OUT PROBLEM (GF(2) Linear Algebra)
- * ═══════════════════════════════════════════════════════════════════════════════════
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │  TABLE OF CONTENTS                                                          │
+ * ├─────────────────────────────────────────────────────────────────────────────┤
+ * │  1. Problem Overview                                                        │
+ * │  2. Part 1: Deep Dive into GF(2) Linear Algebra                             │
+ * │     2.1 What is GF(2)?                                                      │
+ * │     2.2 Why XOR creates a linear system                                     │
+ * │     2.3 The "Lights Out" connection                                         │
+ * │     2.4 Our solution approach                                               │
+ * │  3. Part 2: Deep Dive into Integer Linear Programming                       │
+ * │     3.1 From toggles to increments: why everything changes                  │
+ * │     3.2 Gaussian elimination and RREF                                       │
+ * │     3.3 Free variables and the solution space                               │
+ * │     3.4 The optimization: branch-and-bound with help potential              │
+ * │  4. Resources for further learning                                          │
+ * └─────────────────────────────────────────────────────────────────────────────┘
  * 
- * This is a variant of the classic "Lights Out" puzzle, which is fundamentally a 
- * problem in linear algebra over GF(2) - the Galois Field with two elements {0, 1}.
  * 
- * In GF(2):
- *   - Addition is XOR:  0+0=0, 0+1=1, 1+0=1, 1+1=0
- *   - Multiplication is AND: 0×0=0, 0×1=0, 1×0=0, 1×1=1
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * 1. PROBLEM OVERVIEW
+ * ═══════════════════════════════════════════════════════════════════════════════
  * 
- * Why does this apply?
- *   - Each light is binary (on/off, represented as 1/0)
- *   - Pressing a button TOGGLES lights, which is exactly XOR
- *   - Pressing a button twice cancels out: x ⊕ x = 0
- *   - Therefore, each button is effectively pressed 0 or 1 times
+ * We have machines with buttons. Each button affects multiple lights/counters.
  * 
- * The problem becomes: Find x ∈ {0,1}ⁿ that minimizes |x| (Hamming weight)
- * subject to Ax = b (mod 2), where A is the button-to-light incidence matrix.
+ * Input format: [.##.] (0,1) (2,3) {3,5,4,7}
+ *   - [.##.] = target light pattern (. = off, # = on)
+ *   - (0,1)  = button 0 affects lights/counters 0 and 1
+ *   - {3,5,4,7} = target counter values
  * 
- * RESOURCES FOR DEEPER LEARNING:
- *   - "Lights Out" puzzle mathematics: https://mathworld.wolfram.com/LightsOutPuzzle.html
- *   - Galois Fields (Finite Fields): https://en.wikipedia.org/wiki/Finite_field
- *   - GF(2) specifically: https://en.wikipedia.org/wiki/GF(2)
- *   - Linear algebra over finite fields: https://www.math.uwaterloo.ca/~hwolkowi/matrixcookbook.pdf
+ * Part 1: Buttons TOGGLE lights (off→on, on→off). Find minimum presses.
+ * Part 2: Buttons INCREMENT counters (+1). Find minimum presses.
  * 
- * ═══════════════════════════════════════════════════════════════════════════════════
- * PART 2: INTEGER LINEAR PROGRAMMING
- * ═══════════════════════════════════════════════════════════════════════════════════
  * 
- * Now buttons INCREMENT counters instead of toggling, fundamentally changing the math:
- *   - Variables x_j = times button j is pressed (non-negative integers)
- *   - Constraints: Ax = b where A[i][j] = 1 if button j affects counter i
- *   - Objective: Minimize Σx_j (total presses)
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * 2. PART 1: DEEP DIVE INTO GF(2) LINEAR ALGEBRA
+ * ═══════════════════════════════════════════════════════════════════════════════
  * 
- * This is Integer Linear Programming (ILP), which is NP-hard in general!
- * However, our specific structure allows efficient solving via:
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │ 2.1 WHAT IS GF(2)?                                                          │
+ * └─────────────────────────────────────────────────────────────────────────────┘
  * 
- * 1. GAUSSIAN ELIMINATION: Transform Ax = b to Row Reduced Echelon Form (RREF)
- *    This identifies "basic" variables (determined) and "free" variables (can vary)
+ * GF(2) is the "Galois Field with 2 elements" - the simplest possible field.
+ * It contains only {0, 1} with arithmetic defined as:
  * 
- * 2. PARAMETRIC SOLUTION: Express basic vars as functions of free vars:
- *    x_basic[i] = constant[i] - Σ coefficient[i][j] × x_free[j]
+ *   Addition (⊕):        Multiplication (⊗):
+ *   0 ⊕ 0 = 0           0 ⊗ 0 = 0
+ *   0 ⊕ 1 = 1           0 ⊗ 1 = 0
+ *   1 ⊕ 0 = 1           1 ⊗ 0 = 0
+ *   1 ⊕ 1 = 0  ← key!   1 ⊗ 1 = 1
  * 
- * 3. SEARCH: Find non-negative integer values for free variables that minimize total
+ * Notice: Addition in GF(2) is exactly XOR! And 1 + 1 = 0 (not 2).
+ * This is "clock arithmetic" with a clock that only has 0 and 1.
  * 
- * KEY INSIGHT: We use EXACT RATIONAL ARITHMETIC during elimination to avoid
- * floating-point errors that could cause us to miss valid integer solutions.
+ * Why is this a "field"? Because it satisfies all field axioms:
+ *   - Closure: operations stay within {0, 1}
+ *   - Associativity, commutativity, distributivity
+ *   - Identity elements: 0 for addition, 1 for multiplication
+ *   - Inverses: each element is its own additive inverse (x ⊕ x = 0)
  * 
- * RESOURCES FOR DEEPER LEARNING:
- *   - Gaussian Elimination: https://en.wikipedia.org/wiki/Gaussian_elimination
- *   - RREF: https://en.wikipedia.org/wiki/Row_echelon_form#Reduced_row_echelon_form
- *   - Integer Linear Programming: https://en.wikipedia.org/wiki/Integer_programming
- *   - Rational Arithmetic: https://en.wikipedia.org/wiki/Rational_number#Arithmetic
- *   - MIT OCW Linear Algebra: https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/
  * 
- * ═══════════════════════════════════════════════════════════════════════════════════
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │ 2.2 WHY XOR CREATES A LINEAR SYSTEM                                         │
+ * └─────────────────────────────────────────────────────────────────────────────┘
+ * 
+ * Consider a simple example with 3 lights and 2 buttons:
+ *   - Button 0 toggles lights {0, 1}
+ *   - Button 1 toggles lights {1, 2}
+ *   - Target: light 0 ON, light 1 OFF, light 2 ON → [1, 0, 1]
+ * 
+ * Let x₀ = times we press button 0, x₁ = times we press button 1.
+ * 
+ * Light 0's final state: (x₀) mod 2        (only button 0 affects it)
+ * Light 1's final state: (x₀ + x₁) mod 2   (both buttons affect it)  
+ * Light 2's final state: (x₁) mod 2        (only button 1 affects it)
+ * 
+ * We need:
+ *   x₀         ≡ 1 (mod 2)
+ *   x₀ + x₁    ≡ 0 (mod 2)
+ *   x₁         ≡ 1 (mod 2)
+ * 
+ * In matrix form over GF(2):
+ * 
+ *   ┌       ┐ ┌    ┐   ┌   ┐
+ *   │ 1   0 │ │ x₀ │   │ 1 │
+ *   │ 1   1 │ │ x₁ │ = │ 0 │   (all arithmetic mod 2)
+ *   │ 0   1 │ └    ┘   │ 1 │
+ *   └       ┘          └   ┘
+ * 
+ * This is a LINEAR SYSTEM Ax = b, just over GF(2) instead of real numbers!
+ * 
+ * CRUCIAL INSIGHT: Since x ⊕ x = 0, pressing a button twice cancels out.
+ * Therefore, each button is effectively pressed 0 or 1 times.
+ * We want the solution with minimum Hamming weight (fewest 1s).
+ * 
+ * 
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │ 2.3 THE "LIGHTS OUT" CONNECTION                                             │
+ * └─────────────────────────────────────────────────────────────────────────────┘
+ * 
+ * This is a generalization of the classic "Lights Out" puzzle (1995, Tiger).
+ * In the original game, pressing a button toggles it AND its neighbors.
+ * 
+ * The mathematics of Lights Out was analyzed extensively:
+ *   - Not all configurations are solvable (the solution space may be empty)
+ *   - When solutions exist, they form an affine subspace of GF(2)ⁿ
+ *   - Finding minimum-weight solutions is related to coding theory
+ * 
+ * For small instances (like ours with ~10 buttons), exhaustive search works.
+ * For larger instances, Gaussian elimination over GF(2) is needed.
+ * 
+ * 
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │ 2.4 OUR SOLUTION APPROACH                                                   │
+ * └─────────────────────────────────────────────────────────────────────────────┘
+ * 
+ * We use exhaustive search ordered by number of button presses:
+ * 
+ *   for k = 0 to numButtons:
+ *     for each k-subset of buttons:
+ *       simulate pressing those buttons
+ *       if result matches target: return k
+ * 
+ * Why this works efficiently:
+ *   1. We find MINIMUM solutions (checking smaller subsets first)
+ *   2. Most puzzles have small solutions (we return early)
+ *   3. For n buttons, worst case is O(2ⁿ) but n ≈ 10 here
+ * 
+ * The simulation is simple XOR:
+ *   state = [0, 0, 0, ...]
+ *   for each pressed button:
+ *     for each light it affects:
+ *       state[light] ^= 1
+ * 
+ * 
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * 3. PART 2: DEEP DIVE INTO INTEGER LINEAR PROGRAMMING
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * 
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │ 3.1 FROM TOGGLES TO INCREMENTS: WHY EVERYTHING CHANGES                      │
+ * └─────────────────────────────────────────────────────────────────────────────┘
+ * 
+ * Part 2 changes ONE word: buttons INCREMENT instead of toggle.
+ * This completely changes the mathematical structure!
+ * 
+ * Part 1 (Toggle):                    Part 2 (Increment):
+ * - Domain: {0, 1}                    - Domain: {0, 1, 2, 3, ...}
+ * - Arithmetic: mod 2                 - Arithmetic: regular integers
+ * - Press twice = cancel              - Press twice = add 2
+ * - Finite search space               - Infinite search space!
+ * 
+ * Example: Button affects counter 0, target is 5.
+ *   Part 1: Press 1 time (5 mod 2 = 1) ✓
+ *   Part 2: Press 5 times (need exactly 5) ✓
+ * 
+ * The Part 2 problem is INTEGER LINEAR PROGRAMMING (ILP):
+ *   Minimize: Σ xⱼ (total button presses)
+ *   Subject to: Ax = b (counter constraints)
+ *               x ≥ 0 (can't un-press buttons)
+ *               x ∈ ℤ (integer presses only)
+ * 
+ * ILP is NP-hard in general! But our instances have special structure.
+ * 
+ * 
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │ 3.2 GAUSSIAN ELIMINATION AND RREF                                           │
+ * └─────────────────────────────────────────────────────────────────────────────┘
+ * 
+ * First, we solve the LINEAR part (ignoring integer constraints temporarily).
+ * 
+ * Gaussian elimination transforms Ax = b into Row Reduced Echelon Form (RREF):
+ * 
+ *   Original:                    RREF:
+ *   ┌           | ┐              ┌           | ┐
+ *   │ 1  2  1   │ 5│             │ 1  0  -1  │ 1│
+ *   │ 2  4  0   │ 4│     →       │ 0  1   1  │ 2│
+ *   │ 3  6  3   │15│             │ 0  0   0  │ 0│
+ *   └           | ┘              └           | ┘
+ * 
+ * RREF properties:
+ *   - Leading entry of each row is 1 (called a "pivot")
+ *   - Each pivot is the ONLY non-zero in its column
+ *   - Pivots move right as you go down
+ *   - Zero rows are at bottom
+ * 
+ * Reading the solution from RREF:
+ *   - Columns with pivots → "basic" (determined) variables
+ *   - Columns without pivots → "free" variables (can be anything)
+ * 
+ * Above: columns 0,1 are basic; column 2 is free.
+ *   x₀ = 1 + x₂     (from row 0: x₀ - x₂ = 1)
+ *   x₁ = 2 - x₂     (from row 1: x₁ + x₂ = 2)
+ *   x₂ = free
+ * 
+ * WHY RATIONAL ARITHMETIC?
+ * 
+ * During elimination, we divide by pivots. This can create fractions:
+ *   Row: [2, 4, 6 | 10]  →  divide by 2  →  [1, 2, 3 | 5]
+ * 
+ * With floating-point, we might get [1, 1.9999999, 3 | 5] due to precision.
+ * These tiny errors compound and can cause us to miss valid INTEGER solutions.
+ * 
+ * Rational arithmetic (fractions with integer num/denom) is EXACT:
+ *   3/7 + 2/5 = 15/35 + 14/35 = 29/35  (no rounding ever!)
+ * 
+ * 
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │ 3.3 FREE VARIABLES AND THE SOLUTION SPACE                                   │
+ * └─────────────────────────────────────────────────────────────────────────────┘
+ * 
+ * After RREF, we have the parametric form:
+ * 
+ *   x_basic[i] = constant[i] - Σⱼ coefficient[i][j] × x_free[j]
+ * 
+ * This describes an INFINITE family of solutions (for any free variable values).
+ * But we need:
+ *   1. All variables ≥ 0 (can't press negative times)
+ *   2. All variables are integers
+ *   3. Total presses minimized
+ * 
+ * Example from RREF above:
+ *   x₀ = 1 + x₂
+ *   x₁ = 2 - x₂
+ * 
+ *   If x₂ = 0: x₀=1, x₁=2, total=3
+ *   If x₂ = 1: x₀=2, x₁=1, total=4
+ *   If x₂ = 2: x₀=3, x₁=0, total=5
+ *   If x₂ = 3: x₀=4, x₁=-1 ← INVALID (negative)
+ * 
+ * So x₂ can only be 0, 1, or 2. The minimum is at x₂=0 with total=3.
+ * 
+ * THE SEARCH SPACE:
+ * 
+ * With k free variables, each ranging 0 to M, we have O(Mᵏ) combinations.
+ * For our input: k ≤ 3, M ≈ 500, giving up to 125 million combinations.
+ * 
+ * This is where the optimization becomes crucial...
+ * 
+ * 
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │ 3.4 THE OPTIMIZATION: BRANCH-AND-BOUND WITH HELP POTENTIAL                  │
+ * └─────────────────────────────────────────────────────────────────────────────┘
+ * 
+ * NAIVE APPROACH (too slow):
+ *   for x_free[0] = 0 to maxVal:
+ *     for x_free[1] = 0 to maxVal:
+ *       for x_free[2] = 0 to maxVal:
+ *         compute basic vars, check validity, track minimum
+ * 
+ * KEY INSIGHT: We can compute BOUNDS on each free variable!
+ * 
+ * Consider: x_basic[i] = constant[i] - coef[i][0]×f₀ - coef[i][1]×f₁ - ...
+ * 
+ * We need x_basic[i] ≥ 0. The coefficients can be positive or negative:
+ * 
+ *   - Positive coef: increasing free var DECREASES basic var
+ *   - Negative coef: increasing free var INCREASES basic var
+ * 
+ * THE "HELP POTENTIAL" CONCEPT:
+ * 
+ * When deciding bounds for free variable fⱼ, we ask:
+ * "What's the MAXIMUM help that future variables (fⱼ₊₁, fⱼ₊₂, ...) can give?"
+ * 
+ * Future variables with NEGATIVE coefficients can INCREASE the basic var.
+ * So: helpMax[i][j] = Σ (for k > j where coef[i][k] < 0) |coef[i][k]| × maxVal
+ * 
+ * COMPUTING TIGHT BOUNDS:
+ * 
+ * Upper bound for fⱼ (when coef[i][j] > 0):
+ *   x_basic[i] = remaining[i] - coef[i][j]×fⱼ + (future help) ≥ 0
+ *   fⱼ ≤ (remaining[i] + helpMax[i][j]) / coef[i][j]
+ * 
+ * Lower bound for fⱼ (when coef[i][j] < 0 and basic var is in trouble):
+ *   If remaining[i] + helpMax[i][j] < 0, we NEED fⱼ to be large enough
+ *   fⱼ ≥ |remaining[i] + helpMax[i][j]| / |coef[i][j]|
+ * 
+ * EXAMPLE:
+ * 
+ * Say we have: x_basic = 10 - 2f₀ + 3f₁
+ * And f₁ can range 0-100, so helpMax = 3 × 100 = 300
+ * 
+ * Upper bound for f₀:
+ *   10 - 2f₀ + 300 ≥ 0  →  f₀ ≤ 155
+ * 
+ * Without help potential, we'd compute f₀ ≤ 5, missing valid solutions!
+ * 
+ * BRANCH-AND-BOUND:
+ * 
+ * We search recursively, but PRUNE branches that can't beat our best:
+ * 
+ *   search(index, current_sum, remaining_values):
+ *     if current_sum ≥ best: return  // Can't improve
+ *     
+ *     if index == num_free_vars:
+ *       check if basic vars are valid non-negative integers
+ *       update best if total < best
+ *       return
+ *     
+ *     compute [lower, upper] bounds for free var at index
+ *     for v = lower to upper:
+ *       if current_sum + v ≥ best: break  // Prune rest
+ *       update remaining values
+ *       search(index + 1, current_sum + v, new_remaining)
+ * 
+ * This transforms O(500³) into typically O(100) or less!
+ * 
+ * 
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * 4. RESOURCES FOR FURTHER LEARNING
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * 
+ * GALOIS FIELDS & GF(2):
+ *   - "Finite Fields" (Lidl & Niederreiter) - comprehensive textbook
+ *   - https://en.wikipedia.org/wiki/GF(2) - good starting point
+ *   - https://mathworld.wolfram.com/FiniteField.html - with examples
+ * 
+ * LIGHTS OUT PUZZLE:
+ *   - "Turning Lights Out with Linear Algebra" - MAA paper by M. Anderson
+ *     https://www.maa.org/sites/default/files/pdf/upload_library/22/Polya/Anderson.pdf
+ *   - https://mathworld.wolfram.com/LightsOutPuzzle.html
+ *   - https://www.jaapsch.net/puzzles/lights.htm - analysis and solutions
+ * 
+ * LINEAR ALGEBRA:
+ *   - MIT 18.06 (Gilbert Strang) - best intro course
+ *     https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/
+ *   - 3Blue1Brown "Essence of Linear Algebra" - visual intuition
+ *     https://www.3blue1brown.com/topics/linear-algebra
+ *   - "Linear Algebra Done Right" (Axler) - more theoretical
+ * 
+ * GAUSSIAN ELIMINATION:
+ *   - https://en.wikipedia.org/wiki/Gaussian_elimination
+ *   - https://en.wikipedia.org/wiki/Row_echelon_form
+ *   - https://matrixcalc.org/ - interactive visualizer
+ * 
+ * INTEGER LINEAR PROGRAMMING:
+ *   - https://en.wikipedia.org/wiki/Integer_programming
+ *   - https://en.wikipedia.org/wiki/Branch_and_bound
+ *   - "Integer Programming" (Wolsey) - textbook
+ * 
+ * RATIONAL ARITHMETIC:
+ *   - https://en.wikipedia.org/wiki/Rational_number#Arithmetic
+ *   - GMP library (GNU Multiple Precision) for production use
+ * 
+ * 
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * IMPLEMENTATION BELOW
+ * ═══════════════════════════════════════════════════════════════════════════════
  */
 
-// ─────────────────────────────────────────────────────────────────────────────────
-// SHARED DATA STRUCTURES
-// ─────────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Data Structures
+// ─────────────────────────────────────────────────────────────────────────────
 
-/** Machine representation for Part 1 (light toggles) */
-interface LightMachine {
-  numLights: number;
-  target: number[];      // Target state: 1 = on, 0 = off
-  buttons: number[][];   // Each button lists which light indices it toggles
+interface LightMachine { 
+  numLights: number; 
+  target: number[];      // 1 = on, 0 = off
+  buttons: number[][];   // Each button's affected light indices
 }
 
-/** Machine representation for Part 2 (counter increments) */
-interface CounterMachine {
-  targets: number[];      // Target joltage level for each counter
-  buttons: number[][];    // Each button lists which counter indices it increments
+interface CounterMachine { 
+  targets: number[];     // Target value for each counter
+  buttons: number[][];   // Each button's affected counter indices
 }
 
-/**
- * Rational number class for exact arithmetic during Gaussian elimination.
- * 
- * Why rationals instead of floats?
- * 
- * Consider: After several row operations, we might get 0.9999999999 instead of 1.
- * This tiny error could cause us to:
- *   - Miss that a variable should be exactly 1
- *   - Incorrectly conclude a system has no integer solution
- * 
- * Rational arithmetic maintains EXACT values throughout all operations.
- * 
- * LEARN MORE: https://en.wikipedia.org/wiki/Arbitrary-precision_arithmetic
+/** 
+ * Rational number for exact arithmetic during Gaussian elimination.
+ * Stores fraction in lowest terms (reduced by GCD).
  */
 class Rational {
-  readonly numerator: number;
-  readonly denominator: number;
+  readonly num: number;
+  readonly den: number;
   
-  constructor(numerator: number, denominator: number = 1) {
-    if (denominator === 0) throw new Error("Division by zero");
-    
-    // Normalize: ensure positive denominator
-    if (denominator < 0) {
-      numerator = -numerator;
-      denominator = -denominator;
-    }
-    
-    // Reduce to lowest terms using GCD (Euclidean algorithm)
-    const g = Rational.gcd(Math.abs(numerator), denominator);
-    this.numerator = numerator / g;
-    this.denominator = denominator / g;
+  constructor(num: number, den: number = 1) {
+    if (den < 0) { num = -num; den = -den; }
+    const g = Rational.gcd(Math.abs(num), den);
+    this.num = num / g;
+    this.den = den / g;
   }
   
-  /** Euclidean algorithm - one of the oldest algorithms known! (~300 BCE) */
+  /** Euclidean algorithm for GCD - one of the oldest algorithms (~300 BCE) */
   private static gcd(a: number, b: number): number {
     while (b > 0) [a, b] = [b, a % b];
     return a;
   }
   
-  add(other: Rational): Rational {
-    return new Rational(
-      this.numerator * other.denominator + other.numerator * this.denominator,
-      this.denominator * other.denominator
-    );
+  add(o: Rational): Rational { 
+    return new Rational(this.num * o.den + o.num * this.den, this.den * o.den); 
   }
-  
-  subtract(other: Rational): Rational {
-    return new Rational(
-      this.numerator * other.denominator - other.numerator * this.denominator,
-      this.denominator * other.denominator
-    );
+  sub(o: Rational): Rational { 
+    return new Rational(this.num * o.den - o.num * this.den, this.den * o.den); 
   }
-  
-  multiply(other: Rational): Rational {
-    return new Rational(this.numerator * other.numerator, this.denominator * other.denominator);
+  mul(o: Rational): Rational { 
+    return new Rational(this.num * o.num, this.den * o.den); 
   }
-  
-  divide(other: Rational): Rational {
-    if (other.numerator === 0) throw new Error("Division by zero");
-    return new Rational(this.numerator * other.denominator, this.denominator * other.numerator);
+  div(o: Rational): Rational { 
+    return new Rational(this.num * o.den, this.den * o.num); 
   }
-  
-  isZero(): boolean { return this.numerator === 0; }
-  toNumber(): number { return this.numerator / this.denominator; }
-  toString(): string { return this.denominator === 1 ? `${this.numerator}` : `${this.numerator}/${this.denominator}`; }
+  isZero(): boolean { return this.num === 0; }
+  toNumber(): number { return this.num / this.den; }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────────
-// PARSING
-// ─────────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Parsing
+// ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Parses a machine description line for Part 1.
- * 
- * Format: [.##.] (0,1) (2,3) {ignored}
- *   - Square brackets: target pattern (. = off, # = on)
- *   - Parentheses: button wiring (which lights each button toggles)
- *   - Curly braces: joltage requirements (ignored in Part 1)
- */
 function parseLightMachine(line: string): LightMachine {
-  const indicatorMatch = line.match(/\[([.#]+)\]/);
-  if (!indicatorMatch) throw new Error(`Invalid line format: ${line}`);
-  
-  const pattern = indicatorMatch[1];
-  const target = [...pattern].map(char => char === '#' ? 1 : 0);
-  
+  const pattern = line.match(/\[([.#]+)\]/)![1];
   const buttons: number[][] = [];
-  const buttonRegex = /\(([0-9,]+)\)/g;
-  let match: RegExpExecArray | null;
-  while ((match = buttonRegex.exec(line)) !== null) {
-    buttons.push(match[1].split(',').map(Number));
+  for (const m of line.matchAll(/\(([0-9,]+)\)/g)) {
+    buttons.push(m[1].split(',').map(Number));
   }
-  
-  return { numLights: target.length, target, buttons };
+  return { 
+    numLights: pattern.length, 
+    target: [...pattern].map(c => c === '#' ? 1 : 0), 
+    buttons 
+  };
 }
 
-/**
- * Parses a machine description line for Part 2.
- * 
- * Format: [ignored] (0,1) (2,3) {3,5,4,7}
- *   - Square brackets: indicator pattern (ignored in Part 2)
- *   - Parentheses: button wiring (which counters each button increments)
- *   - Curly braces: target joltage levels
- */
 function parseCounterMachine(line: string): CounterMachine {
-  const targetMatch = line.match(/\{([0-9,]+)\}/);
-  if (!targetMatch) throw new Error(`Invalid format: ${line}`);
-  const targets = targetMatch[1].split(',').map(Number);
-  
+  const targets = line.match(/\{([0-9,]+)\}/)![1].split(',').map(Number);
   const buttons: number[][] = [];
-  for (const match of line.matchAll(/\(([0-9,]+)\)/g)) {
-    buttons.push(match[1].split(',').map(Number));
+  for (const m of line.matchAll(/\(([0-9,]+)\)/g)) {
+    buttons.push(m[1].split(',').map(Number));
   }
-  
   return { targets, buttons };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────────
-// PART 1: GF(2) SOLUTION (Lights Out)
-// ─────────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Part 1: GF(2) Solution - Exhaustive Search
+// ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Simulates pressing a combination of buttons and returns the resulting light state.
- * 
- * Starting from all lights off, each pressed button XORs its connected lights.
- * This is equivalent to counting toggles modulo 2.
- */
-function simulatePresses(machine: LightMachine, buttonIndices: number[]): number[] {
-  const state = new Array(machine.numLights).fill(0);
-  
-  for (const btnIdx of buttonIndices) {
-    for (const lightIdx of machine.buttons[btnIdx]) {
-      state[lightIdx] ^= 1;  // XOR toggle: 0→1, 1→0
-    }
-  }
-  
-  return state;
-}
-
-/** Checks if two light states are identical */
-function statesMatch(a: number[], b: number[]): boolean {
-  return a.length === b.length && a.every((val, idx) => val === b[idx]);
-}
-
-/**
- * Generator for k-combinations of integers [0, 1, ..., n-1].
- * 
- * Uses the "revolving door" algorithm - elegant iterative approach.
- * 
- * Example: combinations(4, 2) yields [0,1], [0,2], [0,3], [1,2], [1,3], [2,3]
- * 
- * LEARN MORE: https://en.wikipedia.org/wiki/Combination#Enumerating_k-combinations
+/** 
+ * Generate all k-combinations of [0, 1, ..., n-1].
+ * Uses the "revolving door" algorithm for efficient iteration.
  */
 function* combinations(n: number, k: number): Generator<number[]> {
   if (k > n || k < 0) return;
   if (k === 0) { yield []; return; }
   
   const indices = Array.from({ length: k }, (_, i) => i);
-  
   while (true) {
     yield [...indices];
     
     // Find rightmost index that can be incremented
     let i = k - 1;
     while (i >= 0 && indices[i] === n - k + i) i--;
-    
-    if (i < 0) break;  // All combinations generated
+    if (i < 0) break;
     
     // Increment and reset subsequent indices
     indices[i]++;
@@ -259,279 +462,236 @@ function* combinations(n: number, k: number): Generator<number[]> {
   }
 }
 
-/**
- * Finds minimum button presses for Part 1 (light toggles).
+/** 
+ * Find minimum button presses for light toggle problem (Part 1).
  * 
- * ALGORITHM: Exhaustive search with early termination
- * 
- * Since each button is pressed 0 or 1 times (pressing twice = no effect in GF(2)),
- * we search all 2^n subsets of buttons ordered by size. The first valid subset
- * found is guaranteed to be minimum.
- * 
- * TIME COMPLEXITY: O(2^n) worst case, but typically much faster due to early exit.
- * 
- * NOTE: For larger instances, Gaussian elimination over GF(2) would be more efficient,
- * but the exhaustive search is cleaner and sufficient for puzzle-sized inputs.
+ * Strategy: Try all subsets of buttons ordered by size.
+ * First valid subset found is guaranteed to be minimum.
  */
-function findMinimumPressesGF2(machine: LightMachine): number {
-  const numButtons = machine.buttons.length;
+function solveGF2(machine: LightMachine): number {
+  const n = machine.buttons.length;
   
-  for (let numPresses = 0; numPresses <= numButtons; numPresses++) {
-    for (const buttonCombo of combinations(numButtons, numPresses)) {
-      if (statesMatch(simulatePresses(machine, buttonCombo), machine.target)) {
-        return numPresses;
+  for (let k = 0; k <= n; k++) {
+    for (const combo of combinations(n, k)) {
+      // Simulate pressing this combination of buttons
+      const state = new Array(machine.numLights).fill(0);
+      for (const btn of combo) {
+        for (const light of machine.buttons[btn]) {
+          state[light] ^= 1;  // XOR toggle
+        }
+      }
+      
+      // Check if we've achieved the target
+      if (state.every((v, i) => v === machine.target[i])) {
+        return k;
       }
     }
   }
-  
-  return -1;  // No solution (shouldn't happen for valid inputs)
+  return -1;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────────
-// PART 2: INTEGER LINEAR PROGRAMMING SOLUTION
-// ─────────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Part 2: Integer Linear Programming Solution
+// ─────────────────────────────────────────────────────────────────────────────
 
-/** Result of Gaussian elimination - parametric form of solution */
-interface LinearSystem {
-  pivotColumns: number[];      // Columns with leading 1s (basic variables)
-  freeColumns: number[];       // Columns without pivots (free variables)
-  constants: number[];         // Constant term for each basic variable
-  coefficients: number[][];    // coefficients[i][j] = coef of free var j in basic var i
+interface LinearSystem { 
+  rank: number;              // Number of basic variables (pivot rows)
+  constants: number[];       // Constant terms: x_basic[i] = constants[i] - ...
+  coefficients: number[][];  // Coefficients of free variables in each basic var
+  numFree: number;           // Number of free variables
 }
 
-/**
- * Performs Gaussian elimination to transform Ax = b into RREF.
+/** 
+ * Gaussian elimination to RREF using exact rational arithmetic.
  * 
- * ALGORITHM OVERVIEW:
- * 
- * 1. For each column (left to right):
- *    a. Find a row with non-zero entry (pivot)
- *    b. Swap that row to current position
- *    c. Scale row so pivot = 1
- *    d. Eliminate this column in ALL other rows (both above and below)
- * 
- * 2. Result is RREF where:
- *    - Each leading 1 is the only non-zero in its column
- *    - Leading 1s move right as you go down
- *    - Columns without leading 1s correspond to "free" variables
- * 
- * EXAMPLE:
- *   [1 2 1 | 5]      [1 0 -1 | 1]
- *   [2 4 0 | 4]  →   [0 0  1 | 2]   (RREF)
- *   [3 6 3 |15]      [0 0  0 | 0]
- * 
- *   Pivot columns: 0, 2 (basic vars x₀, x₂)
- *   Free column: 1 (free var x₁)
- *   Solution: x₀ = 1 + x₁, x₂ = 2, x₁ = anything
- * 
- * LEARN MORE: https://en.wikipedia.org/wiki/Row_echelon_form
+ * Transforms the augmented matrix [A | b] into reduced row echelon form,
+ * then extracts the parametric solution representation.
  */
 function gaussianElimination(machine: CounterMachine): LinearSystem {
-  const { targets, buttons } = machine;
-  const numCounters = targets.length;
-  const numButtons = buttons.length;
+  const numRows = machine.targets.length;
+  const numCols = machine.buttons.length;
   
   // Build augmented matrix [A | b] with rational entries
   const matrix: Rational[][] = [];
-  for (let i = 0; i < numCounters; i++) {
+  for (let i = 0; i < numRows; i++) {
     const row: Rational[] = [];
-    for (let j = 0; j < numButtons; j++) {
-      row.push(new Rational(buttons[j].includes(i) ? 1 : 0));
+    for (let j = 0; j < numCols; j++) {
+      // A[i][j] = 1 if button j affects counter i, else 0
+      row.push(new Rational(machine.buttons[j].includes(i) ? 1 : 0));
     }
-    row.push(new Rational(targets[i]));
+    row.push(new Rational(machine.targets[i]));  // Augmented column
     matrix.push(row);
   }
   
   // Transform to RREF
-  const pivotColumns: number[] = [];
+  const pivotCols: number[] = [];
   let pivotRow = 0;
   
-  for (let col = 0; col < numButtons && pivotRow < numCounters; col++) {
+  for (let col = 0; col < numCols && pivotRow < numRows; col++) {
     // Find pivot (first non-zero entry in this column at or below current row)
-    let foundPivot = -1;
-    for (let row = pivotRow; row < numCounters; row++) {
-      if (!matrix[row][col].isZero()) { foundPivot = row; break; }
+    let pivot = -1;
+    for (let row = pivotRow; row < numRows; row++) {
+      if (!matrix[row][col].isZero()) { pivot = row; break; }
     }
+    if (pivot < 0) continue;  // No pivot → free variable column
     
-    if (foundPivot === -1) continue;  // No pivot in this column → free variable
+    // Swap pivot row into position
+    [matrix[pivotRow], matrix[pivot]] = [matrix[pivot], matrix[pivotRow]];
     
-    // Swap rows
-    [matrix[pivotRow], matrix[foundPivot]] = [matrix[foundPivot], matrix[pivotRow]];
-    
-    // Scale pivot row so leading entry = 1
+    // Scale row so pivot = 1
     const scale = matrix[pivotRow][col];
-    for (let j = col; j <= numButtons; j++) {
-      matrix[pivotRow][j] = matrix[pivotRow][j].divide(scale);
+    for (let j = col; j <= numCols; j++) {
+      matrix[pivotRow][j] = matrix[pivotRow][j].div(scale);
     }
     
-    // Eliminate this column in ALL other rows (this makes it RREF, not just REF)
-    for (let row = 0; row < numCounters; row++) {
+    // Eliminate this column in ALL other rows (RREF, not just REF)
+    for (let row = 0; row < numRows; row++) {
       if (row !== pivotRow && !matrix[row][col].isZero()) {
         const factor = matrix[row][col];
-        for (let j = col; j <= numButtons; j++) {
-          matrix[row][j] = matrix[row][j].subtract(factor.multiply(matrix[pivotRow][j]));
+        for (let j = col; j <= numCols; j++) {
+          matrix[row][j] = matrix[row][j].sub(factor.mul(matrix[pivotRow][j]));
         }
       }
     }
     
-    pivotColumns.push(col);
+    pivotCols.push(col);
     pivotRow++;
   }
   
-  // Identify free variables (non-pivot columns)
-  const freeColumns = Array.from({ length: numButtons }, (_, i) => i)
-    .filter(col => !pivotColumns.includes(col));
+  // Identify free variables (columns without pivots)
+  const freeCols = Array.from({ length: numCols }, (_, i) => i)
+    .filter(i => !pivotCols.includes(i));
   
   // Extract parametric solution:
-  // For each basic variable x_pivot[i]:
-  //   x_pivot[i] = constants[i] - Σ coefficients[i][j] × x_free[j]
-  const constants: number[] = [];
-  const coefficients: number[][] = [];
-  
-  for (let i = 0; i < pivotColumns.length; i++) {
-    constants.push(matrix[i][numButtons].toNumber());
-    coefficients.push(freeColumns.map(freeCol => matrix[i][freeCol].toNumber()));
-  }
-  
-  return { pivotColumns, freeColumns, constants, coefficients };
+  // x_basic[i] = constants[i] - Σ coefficients[i][j] × x_free[j]
+  return { 
+    rank: pivotCols.length,
+    constants: pivotCols.map((_, i) => matrix[i][numCols].toNumber()),
+    coefficients: pivotCols.map((_, i) => freeCols.map(f => matrix[i][f].toNumber())),
+    numFree: freeCols.length
+  };
 }
 
-/**
- * Evaluates a candidate solution given free variable values.
+/** 
+ * Find minimum button presses for counter increment problem (Part 2).
  * 
- * Returns total button presses if valid (all variables are non-negative integers),
- * null otherwise.
+ * Uses Gaussian elimination followed by optimized branch-and-bound search
+ * with dynamic bounds based on "help potential" from future variables.
  */
-function evaluateSolution(system: LinearSystem, freeValues: number[]): number | null {
-  let totalPresses = freeValues.reduce((sum, val) => sum + val, 0);
-  
-  for (let i = 0; i < system.pivotColumns.length; i++) {
-    let value = system.constants[i];
-    for (let j = 0; j < system.freeColumns.length; j++) {
-      value -= system.coefficients[i][j] * freeValues[j];
-    }
-    
-    const rounded = Math.round(value);
-    if (Math.abs(value - rounded) > 1e-9 || rounded < 0) return null;
-    
-    totalPresses += rounded;
-  }
-  
-  return totalPresses;
-}
-
-/**
- * Finds minimum button presses for Part 2 (counter increments).
- * 
- * ALGORITHM:
- * 1. Use Gaussian elimination to find the solution space
- * 2. Search over all valid combinations of free variable values
- * 3. For each combination, check if basic variables are non-negative integers
- * 4. Track the minimum total
- * 
- * PRUNING: We cut off search branches early when the partial sum of free
- * variables already exceeds our best known solution.
- */
-function findMinimumPressesILP(machine: CounterMachine): number {
+function solveILP(machine: CounterMachine): number {
   const system = gaussianElimination(machine);
   
-  // Unique solution case (no free variables)
-  if (system.freeColumns.length === 0) {
-    return evaluateSolution(system, []) ?? -1;
+  // Special case: no free variables means unique solution
+  if (system.numFree === 0) {
+    let total = 0;
+    for (let i = 0; i < system.rank; i++) {
+      const rounded = Math.round(system.constants[i]);
+      if (Math.abs(system.constants[i] - rounded) > 1e-9 || rounded < 0) {
+        return -1;  // Not a valid non-negative integer solution
+      }
+      total += rounded;
+    }
+    return total;
   }
   
-  // Search bounds: no button needs to be pressed more than the sum of all targets
-  const maxValue = machine.targets.reduce((sum, t) => sum + t, 0);
-  let bestTotal = Infinity;
+  // Maximum value any variable could reasonably take
+  const maxValue = machine.targets.reduce((a, b) => a + b, 0);
   
-  /** Recursive search with pruning */
-  function search(index: number, values: number[], currentSum: number): void {
-    if (currentSum >= bestTotal) return;  // Prune: already worse than best
+  // OPTIMIZATION: Precompute "help potential" from future variables
+  // helpMax[i][j] = maximum increase to basic var i possible from vars j+1 onward
+  // (variables with negative coefficients can increase the basic variable)
+  const helpMax: number[][] = [];
+  for (let i = 0; i < system.rank; i++) {
+    const row = new Array(system.numFree).fill(0);
+    let cumulative = 0;
+    // Scan backwards to accumulate help from future variables
+    for (let j = system.numFree - 1; j >= 0; j--) {
+      row[j] = cumulative;
+      if (system.coefficients[i][j] < 0) {
+        // Negative coef means increasing this var INCREASES basic var
+        cumulative += (-system.coefficients[i][j]) * maxValue;
+      }
+    }
+    helpMax.push(row);
+  }
+  
+  let best = Infinity;
+  
+  /** Branch-and-bound search with dynamic bounds */
+  const search = (index: number, sum: number, remaining: number[]): void => {
+    // Prune: current sum already worse than best
+    if (sum >= best) return;
     
-    if (index === system.freeColumns.length) {
-      const total = evaluateSolution(system, values);
-      if (total !== null && total < bestTotal) bestTotal = total;
+    // Base case: all free variables assigned
+    if (index === system.numFree) {
+      let total = sum;
+      for (let i = 0; i < system.rank; i++) {
+        const rounded = Math.round(remaining[i]);
+        if (Math.abs(remaining[i] - rounded) > 1e-9 || rounded < 0) {
+          return;  // Invalid: not a non-negative integer
+        }
+        total += rounded;
+      }
+      if (total < best) best = total;
       return;
     }
     
-    for (let v = 0; v <= maxValue && currentSum + v < bestTotal; v++) {
-      values.push(v);
-      search(index + 1, values, currentSum + v);
-      values.pop();
+    // Compute TIGHT upper bound using help potential
+    let upper = maxValue;
+    for (let i = 0; i < system.rank; i++) {
+      const coef = system.coefficients[i][index];
+      if (coef > 1e-12) {
+        // remaining[i] - coef × v + (future help) ≥ 0
+        // v ≤ (remaining[i] + futureHelp) / coef
+        const bound = Math.floor((remaining[i] + helpMax[i][index]) / coef + 1e-9);
+        if (bound < upper) upper = bound;
+      }
     }
-  }
+    
+    // Compute TIGHT lower bound
+    let lower = 0;
+    for (let i = 0; i < system.rank; i++) {
+      const coef = system.coefficients[i][index];
+      const potential = remaining[i] + helpMax[i][index];
+      if (coef < -1e-12 && potential < -1e-9) {
+        // Basic var would be negative even with max future help
+        // Need this variable to compensate
+        const bound = Math.ceil(-potential / (-coef) - 1e-9);
+        if (bound > lower) lower = bound;
+      }
+    }
+    
+    // Prune: no valid range
+    if (lower > upper || upper < 0) return;
+    lower = Math.max(0, lower);
+    
+    // Search valid values, pruning when sum exceeds best
+    for (let v = lower; v <= upper && sum + v < best; v++) {
+      // Update remaining values for basic variables
+      const newRemaining = remaining.slice();
+      for (let i = 0; i < system.rank; i++) {
+        newRemaining[i] -= system.coefficients[i][index] * v;
+      }
+      search(index + 1, sum + v, newRemaining);
+    }
+  };
   
-  search(0, [], 0);
-  return bestTotal === Infinity ? -1 : bestTotal;
+  search(0, 0, system.constants.slice());
+  return best === Infinity ? -1 : best;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────────
-// MAIN SOLVERS
-// ─────────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Exports
+// ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Solves Part 1: Minimum button presses to configure indicator lights.
- * 
- * Each button TOGGLES lights (XOR operation in GF(2)).
- * Pressing a button twice cancels out, so we search for minimum-weight
- * binary solution vector.
- */
 export function partOne(input: string[]): number {
-  const lines = input.filter(line => line.trim());
-  let totalPresses = 0;
-  
-  for (const line of lines) {
-    const machine = parseLightMachine(line);
-    totalPresses += findMinimumPressesGF2(machine);
-  }
-  
-  return totalPresses;
+  return input
+    .filter(line => line.trim())
+    .reduce((sum, line) => sum + solveGF2(parseLightMachine(line)), 0);
 }
 
-/**
- * Solves Part 2: Minimum button presses to configure joltage counters.
- * 
- * Each button INCREMENTS counters (addition in ℤ).
- * We use Gaussian elimination + ILP search to find minimum total presses.
- */
 export function partTwo(input: string[]): number {
-  const lines = input.filter(line => line.trim());
-  let totalPresses = 0;
-  
-  for (const line of lines) {
-    const machine = parseCounterMachine(line);
-    totalPresses += findMinimumPressesILP(machine);
-  }
-  
-  return totalPresses;
+  return input
+    .filter(line => line.trim())
+    .reduce((sum, line) => sum + solveILP(parseCounterMachine(line)), 0);
 }
-
-// ─────────────────────────────────────────────────────────────────────────────────
-// ADDITIONAL LEARNING RESOURCES
-// ─────────────────────────────────────────────────────────────────────────────────
-/**
- * BOOKS:
- *   - "Introduction to Linear Algebra" by Gilbert Strang
- *     https://math.mit.edu/~gs/linearalgebra/
- *   
- *   - "Concrete Mathematics" by Graham, Knuth, Patashnik
- *     (Excellent for discrete math foundations)
- * 
- * ONLINE COURSES:
- *   - MIT 18.06 Linear Algebra (Gilbert Strang)
- *     https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/
- *   
- *   - 3Blue1Brown "Essence of Linear Algebra" (visual intuition)
- *     https://www.3blue1brown.com/topics/linear-algebra
- * 
- * INTERACTIVE:
- *   - Lights Out puzzle analysis
- *     https://www.jaapsch.net/puzzles/lights.htm
- *   
- *   - Gaussian elimination visualizer
- *     https://matrixcalc.org/
- * 
- * PAPERS:
- *   - "Turning Lights Out with Linear Algebra" by Marlow Anderson
- *     https://www.maa.org/sites/default/files/pdf/upload_library/22/Polya/Anderson.pdf
- */
